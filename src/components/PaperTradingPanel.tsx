@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, type ChangeEvent } from 'react'
 import {
   Bot,
   Brain,
+  Download,
   RotateCcw,
   TrendingDown,
   TrendingUp,
+  Upload,
   Zap,
 } from 'lucide-react'
 import type {
@@ -30,6 +32,7 @@ interface PaperTradingPanelProps {
   onResetAccount: () => void
   onSwitchSymbol: (symbol: string) => void
   onRequestAiReview: (promptText: string) => void
+  onImportAccount?: (next: PaperAccountState) => void
 }
 
 type HistoryGroupTab = 'day' | 'week' | 'month'
@@ -89,12 +92,111 @@ export function PaperTradingPanel({
   onResetAccount,
   onSwitchSymbol,
   onRequestAiReview,
+  onImportAccount,
 }: PaperTradingPanelProps) {
   const [groupTab, setGroupTab] = useState<HistoryGroupTab>('day')
   const [confirmReset, setConfirmReset] = useState(false)
+  const [importNotice, setImportNotice] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const stats = useMemo(() => computePerformanceStats(account), [account])
   const openPositions = Object.values(account.positions)
+
+  const handleExportJson = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      stats,
+      account,
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `paper_trading_backup_${new Date().toISOString().slice(0, 10)}.json`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleExportCsv = () => {
+    const headers = [
+      'ID',
+      '幣種',
+      '週期',
+      '方向',
+      '進場價',
+      '出場價',
+      '保證金(USDT)',
+      '槓桿',
+      '開倉共振分',
+      '平倉原因',
+      '淨損益(USDT)',
+      '單筆ROI(%)',
+      '累計總報酬(%)',
+      '開倉時間(UTC+8)',
+      '平倉時間(UTC+8)',
+    ]
+    const fmtTime = (ms: number) =>
+      new Date(ms + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19)
+    const rows = account.history.map((tr) => [
+      tr.id,
+      tr.symbol,
+      tr.timeframe,
+      tr.side === 'long' ? '多' : '空',
+      tr.entryPrice,
+      tr.exitPrice,
+      tr.margin.toFixed(2),
+      `${tr.leverage}x`,
+      tr.entryScore,
+      tr.closeReason,
+      tr.netPnl.toFixed(2),
+      tr.roiPct.toFixed(2),
+      tr.cumulativeReturnPct.toFixed(2),
+      fmtTime(tr.openedAt),
+      fmtTime(tr.closedAt),
+    ])
+    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.join(',')).join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `paper_trades_${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleImportFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !onImportAccount) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as { account?: PaperAccountState } & Partial<PaperAccountState>
+        const candidate = parsed.account ?? parsed
+        if (
+          typeof candidate.initialBalance !== 'number' ||
+          typeof candidate.availableBalance !== 'number' ||
+          !Array.isArray(candidate.history) ||
+          !candidate.config
+        ) {
+          setImportNotice('檔案格式不正確，請選擇本系統匯出的 JSON 備份。')
+          return
+        }
+        onImportAccount(candidate as PaperAccountState)
+        setImportNotice(`已成功還原模擬盤帳本（共 ${candidate.history.length} 筆紀錄）。`)
+        window.setTimeout(() => setImportNotice(null), 3500)
+      } catch {
+        setImportNotice('JSON 解析失敗，請確認檔案未損毀。')
+      }
+    }
+    reader.readAsText(file)
+  }
 
   // Build cumulative return curve points (chronological oldest -> newest + current live total return)
   const curvePoints = useMemo(() => {
@@ -199,8 +301,12 @@ export function PaperTradingPanel({
 
         <div className="rounded-lg bg-[#131722] border border-[#2a2e39] p-2.5">
           <div className="text-[10px] text-[#848e9c]">最大回撤 (MDD)</div>
-          <div className="text-sm font-bold font-mono-num text-[#ef5350] mt-0.5">
-            -{stats.maxDrawdownPct.toFixed(2)}%
+          <div
+            className={`text-sm font-bold font-mono-num mt-0.5 ${
+              stats.maxDrawdownPct > 0 ? 'text-[#ef5350]' : 'text-[#848e9c]'
+            }`}
+          >
+            {stats.maxDrawdownPct > 0 ? `-${stats.maxDrawdownPct.toFixed(2)}%` : '0.00%'}
           </div>
           <div className="text-[10px] font-mono-num text-[#848e9c] mt-0.5">
             峰值 {account.peakEquity.toFixed(0)} U
@@ -645,6 +751,51 @@ export function PaperTradingPanel({
             <p className="text-[11px] text-[#848e9c] text-center py-1.5">
               尚無已平倉交易紀錄
             </p>
+          )}
+        </div>
+
+        {/* Backup / Export JSON & CSV (cross-device portability) */}
+        <div className="pt-2 border-t border-[#2a2e39] space-y-1.5">
+          <div className="text-[10px] text-[#848e9c]">
+            帳本備份與跨裝置移轉（防換電腦資料遺失）
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded bg-[#1e222d] hover:bg-[#2a2e39] border border-[#2a2e39] text-[10px] font-medium text-[#d1d4dc] transition-colors cursor-pointer"
+            >
+              <Download className="w-3 h-3 text-[#38bdf8]" />
+              匯出 JSON
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded bg-[#1e222d] hover:bg-[#2a2e39] border border-[#2a2e39] text-[10px] font-medium text-[#d1d4dc] transition-colors cursor-pointer"
+            >
+              <Download className="w-3 h-3 text-[#26a69a]" />
+              匯出 CSV
+            </button>
+            {onImportAccount && (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded bg-[#1e222d] hover:bg-[#2a2e39] border border-[#2a2e39] text-[10px] font-medium text-[#d1d4dc] transition-colors cursor-pointer"
+              >
+                <Upload className="w-3 h-3 text-[#f5c542]" />
+                匯入還原
+              </button>
+            )}
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={handleImportFile}
+            className="hidden"
+          />
+          {importNotice && (
+            <p className="text-[10px] text-[#38bdf8] leading-snug">{importNotice}</p>
           )}
         </div>
 

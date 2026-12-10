@@ -1,32 +1,89 @@
-# React + TypeScript + Vite
+# AI 代理操盤員戰情室（AI Trading War Room）
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+TradingView 級別暗黑加密貨幣監控戰情室，整合 **九維多理論共振評分引擎**、**布林通道驗證**、**BTC/ETH 現貨 ＋ 貝萊德現貨 ETF（IBIT / ETHA）資金流監測**、**16 種手繪圖工具**、**自動模擬盤績效追蹤**，以及 **機器可讀 JSON 出口（`/status.json`）與 Webhook 推播**。
 
-Currently, two official plugins are available:
+- **線上網頁版**：https://xixirouxuan.github.io/ai-trading-war-room/
+- **機器可讀狀態出口**：https://xixirouxuan.github.io/ai-trading-war-room/status.json
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+---
 
-## React Compiler
+## 一、 九維共振評分引擎（基準 50 分，總分截斷於 0～100）
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| # | 因子名稱 | 權重 | 看多條件（加分） | 看空條件（扣分） |
+| :-: | :--- | :-: | :--- | :--- |
+| 1 | **日線宏觀方向** | `±10` | 日線 `現價 > 1D EMA20 > 1D EMA50`（`+10`） | 日線 `現價 < 1D EMA20 < 1D EMA50`（`-10`） |
+| 2 | **EMA 趨勢排列** | `±10` | 當前週期 `現價 > EMA20 > EMA50`（`+10`） | 當前週期 `現價 < EMA20 < EMA50`（`-10`） |
+| 3 | **FVG 缺口回踩** | `±15` | 價格回踩近 60 根未回補看漲 FVG 區間（`+15`） | 價格反彈測試近 60 根未回補看跌 FVG 區間（`-15`） |
+| 4 | **2 倍爆量異動** | `±10` | 最新或前一根 K 線量能 `≥ 2.0x` 20均量且收陽（`+10`） | 同條件但收陰（`-10`） |
+| 5 | **RSI(14) 動能位階** | `±10` | `RSI < 32` 且**勾頭回升或收陽**才給分（`+10`，防接飛刀） | `RSI > 68` 且**轉弱回落或收陰**（`-10`） |
+| 6 | **0.618 / 關鍵位共振** | `±15` | 距近期 Fib 0.618 或關鍵價位 `≤ 1.2%` 且位於支撐上方（`+15`） | 距關鍵位 `≤ 1.2%` 且位於壓力下方（`-15`） |
+| 7 | **威科夫 / 諧波共振** | `±15` | 有效 `Wyckoff Spring`（現價仍站穩前低）或看漲諧波 PRZ（`+15`） | 有效 `Wyckoff UTAD`（現價仍壓於前高下）或看跌諧波 PRZ（`-15`） |
+| 8 | **布林通道 BB(20,2)** | `±10` | 收口後突破上軌，或回踩下軌收紅（`%B ≤ 5%`）（`+10`） | 收口後跌破下軌，或觸及上軌收黑（`%B ≥ 95%`）（`-10`） |
+| 9 | **資金流 / 貝萊德 ETF** | `±10` | 現貨 4H 與貝萊德 IBIT/ETHA 同步淨流入（`+10`）；單邊 ETF 大額流入（`+5`） | 同步淨流出（`-10`）；單邊 ETF 大額流出（`-5`） |
 
-## Expanding the Oxlint configuration
+### 雙趨勢防接飛刀保護
+- 當 **日線空頭排列 ＋ 當前週期 EMA 空頭排列** 同時成立且無有效 `Wyckoff Spring` 時，系統將總分上限鎖定於 **58 分**，避免空頭急跌時因超賣反彈誤判為看多。
+- 同理，雙多頭排列且無 `UTAD` 時，下限鎖定於 **42 分**。
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+### 五段偏向判讀區間
+- **`≥ 75 分`**：強力看多（順勢做多 / 回踩分批建倉）
+- **`60 ～ 74 分`**：偏多觀察（左側分批試單 / 回踩做多）
+- **`41 ～ 59 分`**：震盪觀望（結構混沌 / 空倉觀望）
+- **`26 ～ 40 分`**：偏空警戒（反彈減倉 / 順勢偏空）
+- **`≤ 25 分`**：強力看空（順勢偏空 / 反彈破位做空）
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
+---
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## 二、 進場區、結構失效止損（SL）與止盈（TP）算法
+
+- **看多結構（`score ≥ 60`）**：
+  - **關注進場區間**：若有未回補看漲 FVG，取該 FVG 上下緣（不超過現價 `+0.3%`）；否則取 `[現價 - 0.4×ATR14, 現價]`。
+  - **結構失效止損（SL）**：`min(近 20 根波段低點, 進場下緣) × 0.992`；若異常或 `≥ 進場中位`，自動以 `進場中位 - 1.5×ATR14` 保底。
+  - **預期目標（TP）**：近 60 根波段高點；若距離不足則以 `進場中位 + 3.0×ATR14` 保底。
+- **看空結構（`score ≤ 40`）**：完全對稱（取看跌 FVG 或 `[現價, 現價 + 0.4×ATR14]`，SL 取近 20 根波段高點 `× 1.008` 或 `+1.5×ATR14`，TP 取近 60 根波段低點或 `-3.0×ATR14`）。
+- **盈虧比（R:R）**：`|TP - Entry| / |Entry - SL|`，實戰建議達 **`2.0 : 1`** 以上才出手。
+
+---
+
+## 三、 數據真實性、資金流來源與關鍵價位設定
+
+1. **零模擬假數據原則**：
+   - 行情優先串接 **Binance（`data-api.binance.vision`）**，失敗自動備援 **OKX（`www.okx.com`）**。
+   - 若兩者皆無法連線，畫面直接顯示紅色錯誤與「上次真實數據時間」並提供重試按鈕，**絕不以假 K 線或模擬資金流混充真實行情**。
+2. **資金流來源與計算口徑**：
+   - **BTC / ETH 現貨資金流**：取自 Binance K 線主動吃單淨額（`TakerBuyQuoteVol - TakerSellQuoteVol`）。卡片上標註 `15m*` 代表**包含當前尚未收盤的滾動 15 分鐘 K 線**，盤中跳動劇烈屬正常現象；共振驗證一律採用較穩定的 **4H** 淨流。
+   - **貝萊德 ETF（IBIT / ETHA）**：取自 Yahoo Finance 15 分鐘美股 K 線，採 Chaikin Money Flow 量價定向估算盤中淨資金流（註：官方申贖淨流入為美股收盤後 T+1 結算）。
+   - **大額警報門檻**：`|IBIT 盤中| ≥ $50M`、`|ETHA 盤中| ≥ $15M`、`|BTC 1H| ≥ $25M`、`|ETH 1H| ≥ $10M`（同方向冷卻 5 分鐘）。
+3. **動態關鍵價位（不寫死）**：
+   - 系統預設不寫死任何歷史價位；未手動設定時，自動由近期 180 根 K 線的結構波段高低點動態計算最近 2 組支撐與 2 組壓力。
+   - 若需固定監控特定價位，可直接編輯 [`public/key-levels.json`](public/key-levels.json) 或於戰情室右側面板／左側水平線工具新增。
+
+---
+
+## 四、 自動模擬盤預設參數與備份匯出
+
+模擬盤預設參數如下（皆可於右側 `🤖 模擬盤` 分頁即時修改，請依自身風險偏好確認）：
+
+| 參數 | 預設值 | 說明 |
+| :--- | :--- | :--- |
+| 初始資金 | `10,000 USDT` | 可一鍵重置 |
+| 單筆倉位比例 | `25%`（可切換 `10% / 25% / 50%`） | 每次開倉動用可用餘額的比例 |
+| 槓桿倍數 | `3x`（可切換 `1x / 3x / 5x`） | 名義價值 = 保證金 × 槓桿 |
+| 自動做多門檻 | `≥ 72 分`（可自訂） | 同時須滿足 `R:R ≥ 2.0` 且單幣種無持倉 |
+| 自動做空門檻 | `≤ 28 分`（可自訂） | 同上，且同根 K 線平倉後冷卻防洗單 |
+| 雙邊手續費 | `0.05%` / 邊 | 開平倉皆依名義價值扣費，同根觸及 SL/TP 保守優先判 SL |
+
+- **跨電腦備份與移轉**：`🤖 模擬盤` 分頁底部提供 **匯出 JSON（完整帳本備份）**、**匯出 CSV（Excel 成交明細）** 與 **匯入還原 JSON**。
+
+---
+
+## 五、 給外部 AI 代理（藸寶）的免 Key 整合方式
+
+1. **機器可讀狀態出口（`/status.json`）**：
+   - 執行 `node scripts/generate-status.mjs` 會抓取最新真實行情與貝萊德 ETF 數據並產出 `public/status.json`（線上版位於 `https://xixirouxuan.github.io/ai-trading-war-room/status.json`）。
+   - 內含各幣種現價、資料來源（`binance` / `okx` / `unavailable`）、九維因子明細、建議進場區、止損、止盈、盈虧比、`summaryText` 摘要與警報清單。
+2. **Webhook 主動推播**：
+   - 執行腳本時設定環境變數 `WEBHOOK_URL`（支援 Discord / Slack / Make.com / n8n / Telegram Gateway），觸發強共振（`≥72` 或 `≤28`）或 ETF 大額資金流時自動推播。
+   - 若要於雲端排程自動更新，可使用 `scripts/generate-status.mjs` 搭配 Cron（例如每 1 分鐘跑一次於 VPS，或每 5 分鐘跑於 GitHub Actions）。
+3. **網頁端免貼 Key 摘要匯出**：
+   - `💬 操盤員對話` 分頁頂部提供 **「複製盤面摘要」** 與 **「匯出摘要 MD」**，無須填寫任何 Gemini API Key 即可將完整盤面分析交給外部 AI 判讀。

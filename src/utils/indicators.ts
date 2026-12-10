@@ -1321,8 +1321,10 @@ export function analyzeResonance(
 
   // 9. Spot Active Flow + BlackRock ETF (IBIT / ETHA) Institutional Verification (±10)
   const isEthSymbol = symbol.toUpperCase().startsWith('ETH')
-  const spotFlow = isEthSymbol ? capitalFlow?.eth : capitalFlow?.btc
-  const etfFlow = isEthSymbol ? capitalFlow?.etha : capitalFlow?.ibit
+  const rawSpotFlow = isEthSymbol ? capitalFlow?.eth : capitalFlow?.btc
+  const rawEtfFlow = isEthSymbol ? capitalFlow?.etha : capitalFlow?.ibit
+  const spotFlow = rawSpotFlow && !rawSpotFlow.error ? rawSpotFlow : null
+  const etfFlow = rawEtfFlow && !rawEtfFlow.error ? rawEtfFlow : null
   const etfTicker = isEthSymbol ? 'ETHA' : 'IBIT'
 
   if (spotFlow || etfFlow) {
@@ -1373,10 +1375,11 @@ export function analyzeResonance(
         scoreDelta: 0,
         maxDelta: 10,
         triggered: false,
-        detail: `現貨 4H ${formatUsdtFlow(spotFlow?.net4h)} / 貝萊德 ${etfTicker} ${formatUsdtFlow(etfFlow?.netIntraday)}（尚未同向共振）`,
+        detail: `現貨 4H ${spotFlow ? formatUsdtFlow(spotFlow.net4h) : '連線失敗'} / 貝萊德 ${etfTicker} ${etfFlow ? formatUsdtFlow(etfFlow.netIntraday) : '連線失敗'}（尚未同向共振）`,
       })
     }
   } else {
+    const hasErr = Boolean(rawSpotFlow?.error || rawEtfFlow?.error)
     factors.push({
       id: 'capital_flow',
       name: `資金流 / 貝萊德 ${etfTicker}`,
@@ -1384,7 +1387,9 @@ export function analyzeResonance(
       scoreDelta: 0,
       maxDelta: 10,
       triggered: false,
-      detail: '即時現貨與貝萊德 ETF 資金流同步中',
+      detail: hasErr
+        ? '資金流來源連線失敗（不計分，不使用模擬數據）'
+        : '即時現貨與貝萊德 ETF 資金流同步中',
     })
   }
 
@@ -1562,6 +1567,90 @@ export function analyzeResonance(
   }
 }
 
+/**
+ * Automatically derive dynamic structural Support/Resistance key levels from recent swing highs & lows.
+ * Never hardcoded — adapts automatically to any symbol and timeframe.
+ */
+export function computeAutoKeyLevels(candles: Candle[], symbol: string): KeyLevel[] {
+  if (candles.length < 30) return []
+  const recent = candles.slice(-180)
+  const currentPrice = recent[recent.length - 1].close
+  if (!Number.isFinite(currentPrice) || currentPrice <= 0) return []
+
+  const precision = getPrecisionForPrice(currentPrice)
+  const roundPrice = (p: number) => Number(p.toFixed(precision))
+
+  // Collect structural pivot highs and lows (window=5 each side)
+  const swingHighs: number[] = []
+  const swingLows: number[] = []
+  const win = 5
+
+  for (let i = win; i < recent.length - win; i++) {
+    const h = recent[i].high
+    const l = recent[i].low
+    let isH = true
+    let isL = true
+    for (let j = i - win; j <= i + win; j++) {
+      if (j === i) continue
+      if (recent[j].high > h) isH = false
+      if (recent[j].low < l) isL = false
+      if (!isH && !isL) break
+    }
+    if (isH) swingHighs.push(h)
+    if (isL) swingLows.push(l)
+  }
+
+  // Fallback to 60-bar extremes if too few pivots
+  const last60 = recent.slice(-60)
+  const hi60 = Math.max(...last60.map((c) => c.high))
+  const lo60 = Math.min(...last60.map((c) => c.low))
+  if (swingHighs.length === 0) swingHighs.push(hi60)
+  if (swingLows.length === 0) swingLows.push(lo60)
+
+  // Deduplicate levels within 1.5% of each other
+  const dedupe = (arr: number[]) => {
+    const out: number[] = []
+    for (const p of arr) {
+      if (!out.some((existing) => Math.abs(existing - p) / Math.max(existing, 1e-9) < 0.015)) {
+        out.push(p)
+      }
+    }
+    return out
+  }
+
+  const supports = dedupe(
+    swingLows
+      .filter((p) => p < currentPrice * 0.995)
+      .sort((a, b) => b - a) // nearest below price first
+  ).slice(0, 2)
+
+  const resistances = dedupe(
+    swingHighs
+      .filter((p) => p > currentPrice * 1.005)
+      .sort((a, b) => a - b) // nearest above price first
+  ).slice(0, 2)
+
+  const result: KeyLevel[] = []
+  resistances.forEach((p, idx) => {
+    result.push({
+      id: `auto-res-${symbol}-${idx + 1}`,
+      price: roundPrice(p),
+      label: idx === 0 ? '自動壓力 R1 (近波段高)' : '自動壓力 R2 (前波段高)',
+      isAuto: true,
+    })
+  })
+  supports.forEach((p, idx) => {
+    result.push({
+      id: `auto-sup-${symbol}-${idx + 1}`,
+      price: roundPrice(p),
+      label: idx === 0 ? '自動支撐 S1 (近波段低)' : '自動支撐 S2 (前波段低)',
+      isAuto: true,
+    })
+  })
+
+  return result
+}
+
 export function buildMarketSnapshotText(params: {
   symbol: string
   timeframe: Timeframe
@@ -1590,15 +1679,19 @@ export function buildMarketSnapshotText(params: {
     ? `布林帶 BB(20,2): 上軌=${formatPrice(analysis.bbLatest.upper, currentPrice)}, 中軌=${formatPrice(analysis.bbLatest.middle, currentPrice)}, 下軌=${formatPrice(analysis.bbLatest.lower, currentPrice)} | %B=${(analysis.bbLatest.percentB * 100).toFixed(0)}% | 帶寬=${analysis.bbLatest.bandwidthPct.toFixed(1)}%${analysis.bbSqueeze ? ' (收口變盤)' : ''}`
     : '布林帶 BB(20,2): N/A'
 
+  const btcOk = capitalFlow?.btc && !capitalFlow.btc.error ? capitalFlow.btc : null
+  const ethOk = capitalFlow?.eth && !capitalFlow.eth.error ? capitalFlow.eth : null
   const flowLine =
-    capitalFlow?.btc || capitalFlow?.eth
-      ? `BTC/ETH 現貨主動資金流: BTC[1H=${formatUsdtFlow(capitalFlow.btc?.net1h)}, 4H=${formatUsdtFlow(capitalFlow.btc?.net4h)}, 24H=${formatUsdtFlow(capitalFlow.btc?.net24h)}] | ETH[1H=${formatUsdtFlow(capitalFlow.eth?.net1h)}, 4H=${formatUsdtFlow(capitalFlow.eth?.net4h)}, 24H=${formatUsdtFlow(capitalFlow.eth?.net24h)}]`
-      : 'BTC/ETH 現貨主動資金流: 同步中'
+    btcOk || ethOk
+      ? `BTC/ETH 現貨主動資金流 [來源: ${btcOk?.source ?? ethOk?.source ?? 'Binance'} | 更新: ${btcOk?.updatedAt ?? ethOk?.updatedAt ?? '—'}]: BTC[1H=${btcOk ? formatUsdtFlow(btcOk.net1h) : '失敗'}, 4H=${btcOk ? formatUsdtFlow(btcOk.net4h) : '失敗'}, 24H=${btcOk ? formatUsdtFlow(btcOk.net24h) : '失敗'}] | ETH[1H=${ethOk ? formatUsdtFlow(ethOk.net1h) : '失敗'}, 4H=${ethOk ? formatUsdtFlow(ethOk.net4h) : '失敗'}, 24H=${ethOk ? formatUsdtFlow(ethOk.net24h) : '失敗'}]`
+      : 'BTC/ETH 現貨主動資金流: 暫時無法取得（不使用模擬數據）'
 
+  const ibitOk = capitalFlow?.ibit && !capitalFlow.ibit.error ? capitalFlow.ibit : null
+  const ethaOk = capitalFlow?.etha && !capitalFlow.etha.error ? capitalFlow.etha : null
   const etfLine =
-    capitalFlow?.ibit || capitalFlow?.etha
-      ? `貝萊德 ETF 盤中資金流: IBIT($${capitalFlow.ibit?.price.toFixed(2) ?? '—'}, ${capitalFlow.ibit ? `${capitalFlow.ibit.changePct >= 0 ? '+' : ''}${capitalFlow.ibit.changePct.toFixed(2)}%` : '—'}, 盤中淨流=${formatUsdtFlow(capitalFlow.ibit?.netIntraday)}, 5日=${formatUsdtFlow(capitalFlow.ibit?.net5d)}) | ETHA($${capitalFlow.etha?.price.toFixed(2) ?? '—'}, ${capitalFlow.etha ? `${capitalFlow.etha.changePct >= 0 ? '+' : ''}${capitalFlow.etha.changePct.toFixed(2)}%` : '—'}, 盤中淨流=${formatUsdtFlow(capitalFlow.etha?.netIntraday)}, 5日=${formatUsdtFlow(capitalFlow.etha?.net5d)})`
-      : '貝萊德 ETF 盤中資金流: 同步中'
+    ibitOk || ethaOk
+      ? `貝萊德 ETF 盤中資金流 [來源: ${ibitOk?.source ?? ethaOk?.source ?? 'Yahoo Finance'} | 更新: ${ibitOk?.updatedAt ?? ethaOk?.updatedAt ?? '—'}]: IBIT(${ibitOk ? `$${ibitOk.price.toFixed(2)}, 盤中淨流=${formatUsdtFlow(ibitOk.netIntraday)}, 5日=${formatUsdtFlow(ibitOk.net5d)}` : '連線失敗'}) | ETHA(${ethaOk ? `$${ethaOk.price.toFixed(2)}, 盤中淨流=${formatUsdtFlow(ethaOk.netIntraday)}, 5日=${formatUsdtFlow(ethaOk.net5d)}` : '連線失敗'})`
+      : '貝萊德 ETF 盤中資金流: 暫時無法取得（不使用模擬數據）'
 
   return [
     `【即時盤面快照】`,
@@ -1614,8 +1707,8 @@ export function buildMarketSnapshotText(params: {
     `Fib 0.618: ${analysis.fib ? formatPrice(analysis.fib.level618, currentPrice) : 'N/A'}`,
     `威科夫: ${analysis.wyckoff ? analysis.wyckoff.description : '無明確訊號'}`,
     `諧波/波浪: ${analysis.harmonic ? `${analysis.harmonic.direction === 'bullish' ? '看漲' : '看跌'}${analysis.harmonic.nameZh}(${analysis.harmonic.status}) PRZ[${formatPrice(analysis.harmonic.przLow, currentPrice)}~${formatPrice(analysis.harmonic.przHigh, currentPrice)}]` : '無成型諧波'} | ${analysis.elliottWave ? analysis.elliottWave.summary : '無波浪標記'}`,
-    `關鍵支撐/壓力: ${keyLevels.length > 0 ? keyLevels.map((k) => formatPrice(k.price, currentPrice)).join(', ') : '無'}`,
-    `系統建議止損: ${formatPrice(analysis.insight.invalidationPrice, currentPrice)} | 目標: ${formatPrice(analysis.insight.targetPrice, currentPrice)} | R:R=${analysis.insight.riskRewardRatio}:1`,
+    `關鍵支撐/壓力: ${keyLevels.length > 0 ? keyLevels.map((k) => `${k.label ?? '關鍵位'}=${formatPrice(k.price, currentPrice)}`).join(', ') : '無'}`,
+    `系統建議操作: ${analysis.insight.action} | 進場區: ${analysis.insight.entryZone} | 止損: ${formatPrice(analysis.insight.invalidationPrice, currentPrice)} | 目標: ${formatPrice(analysis.insight.targetPrice, currentPrice)} | R:R=${analysis.insight.riskRewardRatio}:1`,
     `【九維共振清單】`,
     factorLines,
   ].join('\n')

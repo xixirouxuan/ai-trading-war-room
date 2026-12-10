@@ -1,6 +1,6 @@
 export type Timeframe = '15m' | '1h' | '4h' | '1d' | '1w' | '1M'
 
-export type DataSourceMode = 'binance' | 'okx' | 'simulated'
+export type DataSourceMode = 'binance' | 'okx' | 'error'
 
 export type MacroTrend = 'bullish' | 'bearish' | 'neutral'
 
@@ -51,8 +51,10 @@ export interface AssetCapitalFlow {
   buyRatio24h: number
   hourlyBars: Array<{ time: number; net: number }>
   status: 'inflow' | 'outflow' | 'neutral'
+  source: string
+  methodology: string
   updatedAt: string
-  isSimulated: boolean
+  error?: string
 }
 
 export interface BlackRockEtfFlow {
@@ -67,8 +69,10 @@ export interface BlackRockEtfFlow {
   recentBars: Array<{ time: number; net: number }>
   status: 'inflow' | 'outflow' | 'neutral'
   isLargeAlert: boolean
+  source: string
+  methodology: string
   updatedAt: string
-  isSimulated: boolean
+  error?: string
 }
 
 export interface FlowAlertItem {
@@ -103,6 +107,7 @@ export interface KeyLevel {
   id: string
   price: number
   label?: string
+  isAuto?: boolean
 }
 
 export interface FvgZone {

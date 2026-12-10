@@ -35,7 +35,7 @@ import type {
 } from './types'
 import {
   analyzeResonance,
-  DEFAULT_KEY_LEVELS,
+  computeAutoKeyLevels,
   DEFAULT_SYMBOLS,
   evaluateDailyMacroTrend,
   formatPrice,
@@ -68,13 +68,6 @@ const OKX_BAR_MAP: Record<Timeframe, string> = {
   '1M': '1M',
 }
 
-const SIM_BASE_PRICES: Record<string, number> = {
-  BTCUSDT: 64000,
-  ETHUSDT: 2650,
-  SUIUSDT: 1.85,
-  SOLUSDT: 145,
-}
-
 type SidebarTab = 'resonance' | 'copilot' | 'paper'
 
 function loadStoredSymbols(): string[] {
@@ -90,31 +83,14 @@ function loadStoredSymbols(): string[] {
   }
 }
 
-function buildDefaultDrawings(): Record<string, DrawingItem[]> {
-  const nowSec = Math.floor(Date.now() / 1000)
-  const seeded: Record<string, DrawingItem[]> = {}
-  for (const [sym, levels] of Object.entries(DEFAULT_KEY_LEVELS)) {
-    seeded[sym] = levels.map((kl) => ({
-      id: kl.id,
-      type: 'hline',
-      points: [{ time: nowSec, price: kl.price }],
-      color: '#3b82f6',
-      lineWidth: 1,
-      lineStyle: 'dashed',
-      text: kl.label,
-    }))
-  }
-  return seeded
-}
-
 function loadStoredDrawings(): Record<string, DrawingItem[]> {
-  const defaults = buildDefaultDrawings()
   try {
     const raw = localStorage.getItem(STORAGE_DRAWINGS)
-    if (!raw) return defaults
+    if (!raw) return {}
     const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return defaults
-    const out: Record<string, DrawingItem[]> = { ...defaults }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
+    const out: Record<string, DrawingItem[]> = {}
+    const legacyHardcodedId = /^kl-(btc|eth|sui|sol)-[12]$/
     for (const [sym, list] of Object.entries(parsed as Record<string, unknown>)) {
       if (Array.isArray(list)) {
         out[sym] = list.filter(
@@ -122,6 +98,7 @@ function loadStoredDrawings(): Record<string, DrawingItem[]> {
             typeof d === 'object' &&
             d !== null &&
             typeof (d as DrawingItem).id === 'string' &&
+            !legacyHardcodedId.test((d as DrawingItem).id) &&
             typeof (d as DrawingItem).type === 'string' &&
             Array.isArray((d as DrawingItem).points) &&
             (d as DrawingItem).points.length > 0 &&
@@ -137,7 +114,7 @@ function loadStoredDrawings(): Record<string, DrawingItem[]> {
     }
     return out
   } catch {
-    return defaults
+    return {}
   }
 }
 
@@ -258,92 +235,17 @@ function parseOkxCandles(rows: string[][]): Candle[] {
 /**
  * Generate simulated candles (initial 300 bars or 200-bar historical prepend)
  */
-function generateSimulatedCandles(
-  symbol: string,
-  timeframe: Timeframe,
-  count: number,
-  endBeforeTime?: number,
-  targetClosePrice?: number
-): Candle[] {
-  const base = targetClosePrice ?? SIM_BASE_PRICES[symbol] ?? 100
-  const stepSec = TIMEFRAME_SECONDS[timeframe]
-  const nowSec = Math.floor(Date.now() / 1000)
-  const lastBarTime =
-    endBeforeTime !== undefined ? endBeforeTime - stepSec : nowSec - (nowSec % stepSec)
-
-  let seed =
-    symbol.split('').reduce((acc, ch) => acc + ch.charCodeAt(0) * 31, 1777) +
-    (endBeforeTime ? Math.floor(endBeforeTime / stepSec) : 0)
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) % 4294967296
-    return seed / 4294967296
-  }
-
-  let price = base * 0.93
-  const baseVol =
-    symbol === 'BTCUSDT' ? 2400 : symbol === 'ETHUSDT' ? 18000 : symbol === 'SOLUSDT' ? 65000 : 850000
-  const candles: Candle[] = []
-
-  for (let i = 0; i < count; i++) {
-    const time = lastBarTime - (count - 1 - i) * stepSec
-    const wave = Math.sin(i / 17) * 0.0065 + Math.cos(i / 39) * 0.0045
-    const noise = (rand() - 0.485) * 0.014
-    let deltaPct = wave + noise
-    let volMult = 0.72 + rand() * 0.85
-
-    if (endBeforeTime === undefined) {
-      // Unmitigated bullish FVG impulse
-      if (i === count - 32) {
-        deltaPct = 0.025
-        volMult = 2.75
-      } else if (i === count - 31) {
-        deltaPct = 0.013
-        volMult = 1.6
-      }
-      // Unmitigated bearish FVG overhead
-      if (i === count - 15) {
-        deltaPct = -0.021
-        volMult = 2.45
-      }
-      // Recent volume spike + Wyckoff Spring wick
-      if (i === count - 3) {
-        deltaPct = 0.014
-        volMult = 2.6
-      }
-    }
-
-    const open = price
-    const close = Math.max(base * 0.35, open * (1 + deltaPct))
-    const bodyHi = Math.max(open, close)
-    const bodyLo = Math.min(open, close)
-    const wickUp = bodyHi * (0.0018 + rand() * 0.0045)
-    let wickDn = bodyLo * (0.0018 + rand() * 0.0045)
-
-    // Inject Spring lower shadow on bar count - 3
-    if (endBeforeTime === undefined && i === count - 3) {
-      wickDn = bodyLo * 0.024
-    }
-
-    candles.push({
-      time,
-      open,
-      high: bodyHi + wickUp,
-      low: Math.max(base * 0.3, bodyLo - wickDn),
-      close,
-      volume: baseVol * volMult,
-    })
-    price = close
-  }
-
-  const scale = base / candles[candles.length - 1].close
-  return candles.map((c) => ({
-    time: c.time,
-    open: c.open * scale,
-    high: c.high * scale,
-    low: c.low * scale,
-    close: c.close * scale,
-    volume: c.volume,
-  }))
+function formatNowTaipei(): string {
+  return new Date().toLocaleString('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    hour12: false,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
 }
 
 function playAlertChime(isBullish: boolean) {
@@ -443,13 +345,14 @@ function computeCapitalFlowFromKlines(
     buyRatio24h,
     hourlyBars: rows1h.slice(-12).map((r) => ({ time: r.time, net: r.net })),
     status,
+    source: 'Binance 現貨 K 線',
+    methodology: '主動買盤淨額 = TakerBuyQuoteVol - TakerSellQuoteVol（15m 含未收盤滾動 K 線，共振驗證採 4H）',
     updatedAt: new Date().toLocaleTimeString('zh-TW', {
       hour12: false,
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
     }),
-    isSimulated: false,
   }
 }
 
@@ -556,13 +459,14 @@ function computeBlackRockEtfFlow(
     recentBars: bars.slice(-12).map((b) => ({ time: b.time, net: b.net })),
     status,
     isLargeAlert: Math.abs(netIntraday) >= largeThreshold,
+    source: 'Yahoo Finance 15m',
+    methodology: '美股 15m 盤中 Chaikin Money Flow 量價定向資金流估算（非官方 T+1 申贖淨流入）',
     updatedAt: new Date().toLocaleTimeString('zh-TW', {
       hour12: false,
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
     }),
-    isSimulated: false,
   }
 }
 
@@ -602,12 +506,57 @@ export function App() {
   const [analysis, setAnalysis] = useState<ResonanceResult | null>(null)
   const [ticker, setTicker] = useState<Ticker24h | null>(null)
   const [dataSource, setDataSource] = useState<DataSourceMode>('binance')
+  const [dataError, setDataError] = useState<string | null>(null)
+  const [lastRealDataAt, setLastRealDataAt] = useState<string | null>(null)
+  const [retryNonce, setRetryNonce] = useState(0)
+  const [configKeyLevels, setConfigKeyLevels] = useState<Record<string, KeyLevel[]>>({})
   const [loading, setLoading] = useState(true)
   const [loadingMoreHistory, setLoadingMoreHistory] = useState(false)
   const [hasMoreHistory, setHasMoreHistory] = useState(true)
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null)
   const [liveReady, setLiveReady] = useState(false)
   const [countdown, setCountdown] = useState('--:--:--')
+
+  // Load optional user-editable key-levels.json config file
+  useEffect(() => {
+    let active = true
+    fetch('./key-levels.json', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: Record<string, unknown> | null) => {
+        if (!active || !json || typeof json !== 'object') return
+        const parsed: Record<string, KeyLevel[]> = {}
+        for (const [sym, val] of Object.entries(json)) {
+          if (sym.startsWith('_') || !Array.isArray(val)) continue
+          const list: KeyLevel[] = []
+          val.forEach((entry, idx) => {
+            if (typeof entry === 'number' && Number.isFinite(entry) && entry > 0) {
+              list.push({ id: `cfg-${sym}-${idx}`, price: entry, label: '設定檔關鍵位' })
+            } else if (
+              typeof entry === 'object' &&
+              entry !== null &&
+              typeof (entry as { price?: unknown }).price === 'number' &&
+              Number.isFinite((entry as { price: number }).price) &&
+              (entry as { price: number }).price > 0
+            ) {
+              const e = entry as { price: number; label?: string }
+              list.push({
+                id: `cfg-${sym}-${idx}`,
+                price: e.price,
+                label: typeof e.label === 'string' && e.label.trim() ? e.label.trim() : '設定檔關鍵位',
+              })
+            }
+          })
+          if (list.length > 0) parsed[sym.toUpperCase()] = list
+        }
+        setConfigKeyLevels(parsed)
+      })
+      .catch(() => {
+        // Ignore if key-levels.json is absent; dynamic auto swing levels will be used
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   // Refs to prevent stale closures and race conditions
   const chartRef = useRef<ChartPanelHandle | null>(null)
@@ -629,14 +578,19 @@ export function App() {
   const livePctRef = useRef<HTMLSpanElement | null>(null)
 
   const currentDrawings = drawingsMap[symbol] ?? []
-  const currentKeyLevels: KeyLevel[] = currentDrawings
-    .filter((d) => d.type === 'hline' && d.points.length > 0)
-    .map((d) => ({
-      id: d.id,
-      price: d.points[0].price,
-      label: d.text,
-    }))
-    .sort((a, b) => b.price - a.price)
+  const manualKeyLevels: KeyLevel[] = [
+    ...currentDrawings
+      .filter((d) => d.type === 'hline' && d.points.length > 0)
+      .map((d) => ({
+        id: d.id,
+        price: d.points[0].price,
+        label: d.text,
+      })),
+    ...(configKeyLevels[symbol] ?? []),
+  ]
+  const currentKeyLevels: KeyLevel[] = (
+    manualKeyLevels.length > 0 ? manualKeyLevels : computeAutoKeyLevels(candles, symbol)
+  ).sort((a, b) => b.price - a.price)
 
   const [paperAccount, setPaperAccount] = useState<PaperAccountState>(loadPaperAccount)
   const [paperFeedback, setPaperFeedback] = useState<string | null>(null)
@@ -647,11 +601,13 @@ export function App() {
   const symbolRef = useRef<string>(symbol)
   const timeframeRef = useRef<Timeframe>(timeframe)
   const loadingRef = useRef<boolean>(loading)
+  const manualKeyLevelsRef = useRef<KeyLevel[]>(manualKeyLevels)
   const currentKeyLevelsRef = useRef<KeyLevel[]>(currentKeyLevels)
   const currentDrawingsRef = useRef<DrawingItem[]>(currentDrawings)
 
   useEffect(() => {
     soundEnabledRef.current = soundEnabled
+    manualKeyLevelsRef.current = manualKeyLevels
     currentKeyLevelsRef.current = currentKeyLevels
     currentDrawingsRef.current = currentDrawings
     paperAccountRef.current = paperAccount
@@ -754,6 +710,14 @@ export function App() {
     showPaperToast('已重置模擬帳戶至 10,000 USDT')
   }, [commitPaperAccount, showPaperToast])
 
+  const handleImportPaperAccount = useCallback(
+    (next: PaperAccountState) => {
+      commitPaperAccount(next)
+      showPaperToast('已匯入還原模擬盤帳本')
+    },
+    [commitPaperAccount, showPaperToast]
+  )
+
   const handleRequestAiReview = useCallback((promptText: string) => {
     setPendingReviewPrompt(promptText)
     setActiveTab('copilot')
@@ -764,9 +728,14 @@ export function App() {
       const list = sourceBars ?? liveCandlesRef.current
       if (list.length === 0) return
 
+      const effectiveLevels =
+        manualKeyLevelsRef.current.length > 0
+          ? manualKeyLevelsRef.current
+          : computeAutoKeyLevels(list, symbolRef.current)
+
       const res = analyzeResonance(
         list,
-        currentKeyLevelsRef.current,
+        effectiveLevels,
         macroTrendRef.current.trend,
         macroTrendRef.current.detail,
         symbolRef.current,
@@ -980,7 +949,8 @@ export function App() {
         const raw = await fetchJsonCascade(getOkxUrls(path), controller.signal, isOkxResponse)
         olderBars = parseOkxCandles(raw.data)
       } else {
-        olderBars = generateSimulatedCandles(symbol, timeframe, 200, oldest.time, oldest.open)
+        setHasMoreHistory(false)
+        return
       }
 
       if (reqId !== requestIdRef.current) return
@@ -1016,76 +986,58 @@ export function App() {
     return () => window.clearInterval(id)
   }, [timeframe, candles.length])
 
-  // Real-time BTC & ETH Spot + BlackRock IBIT & ETHA ETF Capital Flow Monitor (every 15s)
+  // Real-time BTC & ETH Spot + BlackRock IBIT & ETHA ETF Capital Flow Monitor (every 15s, NO fake fallback)
   useEffect(() => {
     let disposed = false
 
-    const makeSimSpot = (sym: 'BTCUSDT' | 'ETHUSDT'): AssetCapitalFlow => {
-      const scale = sym === 'BTCUSDT' ? 28_000_000 : 11_000_000
-      const nowSec = Math.floor(Date.now() / 1000)
-      const hourlyBars = Array.from({ length: 12 }, (_, idx) => ({
-        time: nowSec - (11 - idx) * 3600,
-        net: Math.sin(idx * 0.7 + (sym === 'BTCUSDT' ? 0 : 1.3)) * scale * 0.65,
-      }))
-      const net1h = hourlyBars[hourlyBars.length - 1].net
-      const net4h = hourlyBars.slice(-4).reduce((a, b) => a + b.net, 0)
-      const net24h = hourlyBars.reduce((a, b) => a + b.net, 0) * 1.6
-      const buyRatio1h = 50 + (net1h / scale) * 12
-      return {
-        symbol: sym,
-        net15m: net1h * 0.28,
-        net1h,
-        net4h,
-        net24h,
-        buyRatio1h: Math.max(25, Math.min(75, buyRatio1h)),
-        buyRatio24h: 50 + (net24h / (scale * 8)) * 10,
-        hourlyBars,
-        status: net1h > scale * 0.08 ? 'inflow' : net1h < -scale * 0.08 ? 'outflow' : 'neutral',
-        updatedAt: new Date().toLocaleTimeString('zh-TW', {
-          hour12: false,
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        }),
-        isSimulated: true,
-      }
-    }
+    const nowTime = () =>
+      new Date().toLocaleTimeString('zh-TW', {
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
 
-    const makeSimEtf = (ticker: 'IBIT' | 'ETHA'): BlackRockEtfFlow => {
-      const baseNet = ticker === 'IBIT' ? 62_000_000 : 18_500_000
-      const nowSec = Math.floor(Date.now() / 1000)
-      const recentBars = Array.from({ length: 12 }, (_, idx) => ({
-        time: nowSec - (11 - idx) * 900,
-        net: Math.cos(idx * 0.55 + (ticker === 'IBIT' ? 0 : 1.1)) * (baseNet * 0.14),
-      }))
-      return {
-        ticker,
-        underlying: ticker === 'IBIT' ? 'BTC' : 'ETH',
-        price: ticker === 'IBIT' ? 36.4 : 24.8,
-        changePct: ticker === 'IBIT' ? 1.85 : 1.12,
-        netIntraday: baseNet,
-        net5d: baseNet * 2.4,
-        dollarVolume1d: baseNet * 5.2,
-        flowStrengthPct: 19.2,
-        recentBars,
-        status: 'inflow',
-        isLargeAlert: true,
-        updatedAt: new Date().toLocaleTimeString('zh-TW', {
-          hour12: false,
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        }),
-        isSimulated: true,
-      }
-    }
+    const makeErrorSpot = (sym: 'BTCUSDT' | 'ETHUSDT'): AssetCapitalFlow => ({
+      symbol: sym,
+      net15m: 0,
+      net1h: 0,
+      net4h: 0,
+      net24h: 0,
+      buyRatio1h: 50,
+      buyRatio24h: 50,
+      hourlyBars: [],
+      status: 'neutral',
+      source: 'Binance 現貨 K 線',
+      methodology: '主動買盤淨額 = TakerBuyQuoteVol - TakerSellQuoteVol',
+      updatedAt: nowTime(),
+      error: '無法連線 Binance 資金流（已停用模擬假數據）',
+    })
+
+    const makeErrorEtf = (ticker: 'IBIT' | 'ETHA'): BlackRockEtfFlow => ({
+      ticker,
+      underlying: ticker === 'IBIT' ? 'BTC' : 'ETH',
+      price: 0,
+      changePct: 0,
+      netIntraday: 0,
+      net5d: 0,
+      dollarVolume1d: 0,
+      flowStrengthPct: 0,
+      recentBars: [],
+      status: 'neutral',
+      isLargeAlert: false,
+      source: 'Yahoo Finance 15m',
+      methodology: '美股 15m 盤中量價定向資金流估算',
+      updatedAt: nowTime(),
+      error: '瀏覽器受 CORS 或網路限制無法讀取 Yahoo Finance（請改讀 /status.json）',
+    })
 
     const maybeTriggerLargeAlert = (snap: CapitalFlowSnapshot) => {
       const now = Date.now()
       const COOLDOWN_MS = 5 * 60 * 1000
       const candidates: Array<{ key: string; source: string; amount: number; threshold: number }> = []
 
-      if (snap.ibit) {
+      if (snap.ibit && !snap.ibit.error) {
         candidates.push({
           key: `IBIT_${snap.ibit.netIntraday >= 0 ? 'in' : 'out'}`,
           source: '貝萊德 IBIT (BTC ETF)',
@@ -1093,7 +1045,7 @@ export function App() {
           threshold: 50_000_000,
         })
       }
-      if (snap.etha) {
+      if (snap.etha && !snap.etha.error) {
         candidates.push({
           key: `ETHA_${snap.etha.netIntraday >= 0 ? 'in' : 'out'}`,
           source: '貝萊德 ETHA (ETH ETF)',
@@ -1101,7 +1053,7 @@ export function App() {
           threshold: 15_000_000,
         })
       }
-      if (snap.btc) {
+      if (snap.btc && !snap.btc.error) {
         candidates.push({
           key: `BTC1H_${snap.btc.net1h >= 0 ? 'in' : 'out'}`,
           source: 'BTC 現貨 1H 主動買賣',
@@ -1109,7 +1061,7 @@ export function App() {
           threshold: 25_000_000,
         })
       }
-      if (snap.eth) {
+      if (snap.eth && !snap.eth.error) {
         candidates.push({
           key: `ETH1H_${snap.eth.net1h >= 0 ? 'in' : 'out'}`,
           source: 'ETH 現貨 1H 主動買賣',
@@ -1131,12 +1083,7 @@ export function App() {
           direction: dir,
           amountUsd: c.amount,
           message: `${c.source} 出現大額${dir === 'inflow' ? '淨流入' : '淨流出'} ${formatUsdtFlow(c.amount)}`,
-          timestamp: new Date().toLocaleTimeString('zh-TW', {
-            hour12: false,
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-          }),
+          timestamp: nowTime(),
         }
         setActiveFlowAlert(alertItem)
         if (soundEnabledRef.current) {
@@ -1164,7 +1111,7 @@ export function App() {
           ])
           return computeCapitalFlowFromKlines(sym, raw1h, raw15m)
         } catch {
-          return makeSimSpot(sym)
+          return makeErrorSpot(sym)
         }
       }
 
@@ -1177,7 +1124,7 @@ export function App() {
           )
           return computeBlackRockEtfFlow(ticker, raw)
         } catch {
-          return makeSimEtf(ticker)
+          return makeErrorEtf(ticker)
         }
       }
 
@@ -1384,20 +1331,16 @@ export function App() {
         } catch {
           if (disposed || reqId !== requestIdRef.current) return
 
-          // Tier 3: Full-offline 300-bar dynamic simulated fallback (never show red error overlay)
-          loadedBars = generateSimulatedCandles(symbol, timeframe, 300)
-          const recentSlice = loadedBars.slice(-24)
-          const latest = loadedBars[loadedBars.length - 1]
-          const open24 = recentSlice[0].open
-          loadedTicker = {
-            lastPrice: latest.close,
-            openPrice: open24,
-            highPrice: Math.max(...recentSlice.map((c) => c.high)),
-            lowPrice: Math.min(...recentSlice.map((c) => c.low)),
-            priceChangePercent: open24 > 0 ? ((latest.close - open24) / open24) * 100 : 0,
-          }
-          loadedMacro = evaluateDailyMacroTrend(loadedBars)
-          source = 'simulated'
+          // Both Binance and OKX failed — NEVER substitute fake/simulated candles
+          dataSourceRef.current = 'error'
+          setDataSource('error')
+          setDataError(
+            `Binance 與 OKX 皆無法取得 ${symbol} (${timeframe}) 真實 K 線數據，已停用模擬數據以防止誤判交易。`
+          )
+          setLiveReady(false)
+          loadingRef.current = false
+          setLoading(false)
+          return
         }
       }
 
@@ -1419,6 +1362,8 @@ export function App() {
 
       dataSourceRef.current = source
       setDataSource(source)
+      setDataError(null)
+      setLastRealDataAt(formatNowTaipei())
       macroTrendRef.current = loadedMacro
       liveCandlesRef.current = loadedBars
       setCandles(loadedBars)
@@ -1440,37 +1385,15 @@ export function App() {
       }
       recomputeAnalysis(loadedBars)
 
-      // Start live feed matching the active tier
-      if (source === 'simulated') {
-        setLiveReady(true)
-        pollTimer = window.setInterval(() => {
-          if (disposed || reqId !== requestIdRef.current || liveCandlesRef.current.length === 0) return
-          const last = liveCandlesRef.current[liveCandlesRef.current.length - 1]
-          const jitter = (Math.random() - 0.495) * 0.0024
-          const nextClose = Math.max(last.open * 0.85, last.close * (1 + jitter))
-          applyLiveBar(
-            {
-              ...last,
-              close: nextClose,
-              high: Math.max(last.high, nextClose),
-              low: Math.min(last.low, nextClose),
-              volume: last.volume * (1 + Math.random() * 0.015),
-            },
-            false
-          )
-        }, 3000)
-        return
-      }
-
       if (source === 'okx') {
         startRestPolling('okx')
         return
       }
 
-      // Binance: WebSocket first, degrade silently to 3s REST polling if blocked
+      // Binance: prioritize official data-stream.binance.vision WS, degrade silently to 3s REST polling if blocked
       const wsUrls = [
-        `wss://stream.binance.com:9443/ws/${symbol.toLowerCase()}@kline_${timeframe}`,
         `wss://data-stream.binance.vision/ws/${symbol.toLowerCase()}@kline_${timeframe}`,
+        `wss://stream.binance.com:9443/ws/${symbol.toLowerCase()}@kline_${timeframe}`,
       ]
 
       wsTimeout = window.setTimeout(() => {
@@ -1574,7 +1497,7 @@ export function App() {
         ws.close()
       }
     }
-  }, [symbol, timeframe, recomputeAnalysis])
+  }, [symbol, timeframe, retryNonce, recomputeAnalysis])
 
   const toggleIndicator = (key: keyof IndicatorToggles) => {
     setToggles((prev) => ({ ...prev, [key]: !prev[key] }))
@@ -1599,10 +1522,10 @@ export function App() {
               AI 代理操盤員戰情室
             </h1>
 
-            {dataSource === 'simulated' ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f5c542]/15 border border-[#f5c542]/40 text-[10px] font-medium text-[#f5c542] whitespace-nowrap">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#f5c542]" />
-                沙盒模擬數據（全功能可測）
+            {dataSource === 'error' ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ef5350]/15 border border-[#ef5350]/50 text-[10px] font-medium text-[#ef5350] whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#ef5350]" />
+                行情連線失敗（停用模擬）
               </span>
             ) : (
               <span className="hidden lg:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#131722] border border-[#2a2e39] text-[10px] whitespace-nowrap">
@@ -1615,7 +1538,7 @@ export function App() {
                   {liveReady
                     ? dataSource === 'okx'
                       ? 'OKX 備援監控'
-                      : '即時監控：啟用'
+                      : 'Binance 即時監控'
                     : '連線中'}
                 </span>
               </span>
@@ -1835,6 +1758,9 @@ export function App() {
             activePaperPosition={paperAccount.positions[symbol] ?? null}
             paperTrades={paperAccount.history}
             loading={loading}
+            dataError={dataError}
+            lastRealDataAt={lastRealDataAt}
+            onRetryConnection={() => setRetryNonce((n) => n + 1)}
             loadingMoreHistory={loadingMoreHistory}
             hasMoreHistory={hasMoreHistory}
             canUndo={(undoStacks[symbol]?.length ?? 0) > 0}
@@ -1956,17 +1882,18 @@ export function App() {
                 onResetAccount={handleResetPaperAccount}
                 onSwitchSymbol={setSymbol}
                 onRequestAiReview={handleRequestAiReview}
+                onImportAccount={handleImportPaperAccount}
               />
             </div>
           </aside>
         )}
       </main>
 
-      {/* Large Capital Flow / BlackRock ETF Alert Toast Banner */}
+      {/* Large Capital Flow / BlackRock ETF Alert Toast Banner (bottom-left of chart, never blocks sidebar tabs) */}
       {activeFlowAlert && (
         <div
           role="alert"
-          className={`fixed top-[86px] right-4 z-50 max-w-sm rounded-lg border px-3.5 py-2.5 shadow-2xl backdrop-blur-md flex items-start gap-2.5 ${
+          className={`fixed bottom-12 left-14 z-50 max-w-sm rounded-lg border px-3.5 py-2.5 shadow-2xl backdrop-blur-md flex items-start gap-2.5 ${
             activeFlowAlert.direction === 'inflow'
               ? 'bg-[#131722]/95 border-[#26a69a]/70 text-[#d1d4dc]'
               : 'bg-[#131722]/95 border-[#ef5350]/70 text-[#d1d4dc]'

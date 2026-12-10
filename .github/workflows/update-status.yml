@@ -1,0 +1,45 @@
+name: Update Status JSON & Webhook Alerts
+
+on:
+  schedule:
+    # GitHub Actions 排程最短間隔為每 5 分鐘（如需每 1 分鐘更新，可於外部 Cron 或 VPS 執行 node scripts/generate-status.mjs）
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Generate real-time status.json & push webhook alerts
+        env:
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+        run: node scripts/generate-status.mjs
+
+      - name: Publish status.json to gh-pages branch
+        run: |
+          cp public/status.json /tmp/status.json
+          cp public/key-levels.json /tmp/key-levels.json
+          git fetch origin gh-pages
+          git checkout gh-pages
+          cp /tmp/status.json status.json
+          cp /tmp/key-levels.json key-levels.json
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add status.json key-levels.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update status.json $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            git push origin gh-pages
+          fi

@@ -44,6 +44,23 @@ function BlackRockEtfMiniCard({ etf }: { etf: BlackRockEtfFlow | null }) {
     )
   }
 
+  if (etf.error) {
+    return (
+      <div className="rounded bg-[#1e222d] border border-[#ef5350]/40 p-2 space-y-1">
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-xs font-bold text-white font-mono-num">{etf.ticker}</span>
+          <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#ef5350]/20 text-[#ef5350] font-semibold">
+            無法取得
+          </span>
+        </div>
+        <p className="text-[10px] text-[#ef5350]/90 leading-snug">{etf.error}</p>
+        <div className="text-[9px] text-[#848e9c] font-mono-num">
+          來源：{etf.source} · {etf.updatedAt}
+        </div>
+      </div>
+    )
+  }
+
   const isPos = etf.netIntraday >= 0
   const maxAbs = Math.max(1, ...etf.recentBars.map((b) => Math.abs(b.net)))
 
@@ -118,6 +135,10 @@ function BlackRockEtfMiniCard({ etf }: { etf: BlackRockEtfFlow | null }) {
           })}
         </div>
       )}
+
+      <div className="text-[9px] text-[#848e9c] font-mono-num truncate" title={`${etf.source} | ${etf.methodology}`}>
+        {etf.source} · {etf.updatedAt}
+      </div>
     </div>
   )
 }
@@ -132,6 +153,24 @@ function CapitalFlowMiniCard({ flow }: { flow: AssetCapitalFlow | null }) {
   }
 
   const label = flow.symbol.replace(/USDT$/, '')
+
+  if (flow.error) {
+    return (
+      <div className="rounded bg-[#1e222d] border border-[#ef5350]/40 p-2 space-y-1">
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-xs font-bold text-white font-mono-num">{label} 現貨</span>
+          <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#ef5350]/20 text-[#ef5350] font-semibold">
+            無法取得
+          </span>
+        </div>
+        <p className="text-[10px] text-[#ef5350]/90 leading-snug">{flow.error}</p>
+        <div className="text-[9px] text-[#848e9c] font-mono-num">
+          {flow.source} · {flow.updatedAt}
+        </div>
+      </div>
+    )
+  }
+
   const is1hPos = flow.net1h >= 0
   const is24hPos = flow.net24h >= 0
   const maxAbsBar = Math.max(1, ...flow.hourlyBars.map((b) => Math.abs(b.net)))
@@ -166,7 +205,7 @@ function CapitalFlowMiniCard({ flow }: { flow: AssetCapitalFlow | null }) {
       </div>
 
       <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] font-mono-num">
-        <span className="text-[#848e9c]">15m</span>
+        <span className="text-[#848e9c]" title="包含當前尚未收盤的滾動 15m K 線，盤中數值會隨吃單快速變化">15m*</span>
         <span className={`text-right font-semibold ${flow.net15m >= 0 ? 'text-[#26a69a]' : 'text-[#ef5350]'}`}>
           {formatUsdtFlow(flow.net15m)}
         </span>
@@ -213,6 +252,10 @@ function CapitalFlowMiniCard({ flow }: { flow: AssetCapitalFlow | null }) {
           })}
         </div>
       )}
+
+      <div className="text-[9px] text-[#848e9c] font-mono-num truncate" title={`${flow.source} | ${flow.methodology}`}>
+        {flow.source} · {flow.updatedAt}
+      </div>
     </div>
   )
 }
@@ -436,7 +479,7 @@ export function ResonancePanel({
         </div>
 
         <p className="text-[10px] text-[#848e9c] leading-snug">
-          現貨採 Binance 主動吃單淨額；貝萊德 IBIT/ETHA 採美股盤中量價淨資金流（大額警報：IBIT ≥$50M / ETHA ≥$15M / BTC 1H ≥$25M）。
+          <span className="text-[#d1d4dc]">來源與算法：</span>現貨取自 Binance K 線主動吃單淨額（Taker Buy − Sell），<strong className="text-[#d1d4dc]">15m* 含當前未收盤滾動 K 線故盤中跳動大，共振驗證採 4H</strong>；貝萊德 IBIT/ETHA 取自 Yahoo Finance 15m 量價定向估算（非官方 T+1 申贖）。若連線失敗直接顯示錯誤，不使用模擬假數據。
         </p>
       </section>
 
@@ -557,12 +600,15 @@ export function ResonancePanel({
         </p>
       </section>
 
-      {/* Block D: Single-Source Key Levels & Python Monitor Bot Export */}
+      {/* Block D: Dynamic / Configurable Key Levels & Python Monitor Bot Export */}
       <section className="rounded-lg bg-[#131722] border border-[#2a2e39] p-3">
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between mb-1">
           <h2 className="text-xs font-semibold text-[#d1d4dc]">關鍵支撐 / 壓力點位</h2>
           <span className="text-[10px] font-mono-num text-[#38bdf8]">{symbol}</span>
         </div>
+        <p className="text-[10px] text-[#848e9c] mb-2">
+          未手動設定時自動由近期波段高低點動態計算（也可編輯 <code className="text-[#d1d4dc]">key-levels.json</code>）。
+        </p>
 
         <form onSubmit={handleAddSubmit} className="flex gap-1.5 mb-2">
           <input
@@ -593,23 +639,31 @@ export function ResonancePanel({
             {keyLevels.map((kl) => (
               <span
                 key={kl.id}
-                className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#1e222d] border border-[#38bdf8]/40 text-xs font-mono-num text-[#d1d4dc]"
+                title={kl.label ?? '關鍵位'}
+                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#1e222d] border text-xs font-mono-num text-[#d1d4dc] ${
+                  kl.isAuto ? 'border-[#2a2e39]' : 'border-[#38bdf8]/40'
+                }`}
               >
+                {kl.isAuto && (
+                  <span className="text-[9px] px-1 rounded bg-[#2a2e39] text-[#848e9c]">自動</span>
+                )}
                 {formatPrice(kl.price, currentPrice)}
-                <button
-                  type="button"
-                  onClick={() => onDeleteKeyLevel(kl.id)}
-                  aria-label={`刪除關鍵位 ${kl.price}`}
-                  className="text-[#848e9c] hover:text-[#ef5350] transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
+                {!kl.isAuto && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteKeyLevel(kl.id)}
+                    aria-label={`刪除關鍵位 ${kl.price}`}
+                    className="text-[#848e9c] hover:text-[#ef5350] transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                )}
               </span>
             ))}
           </div>
         ) : (
           <p className="text-[11px] text-[#848e9c] mb-3">
-            尚未設定 {symbol} 關鍵點位，可於此輸入或使用左側水平線工具直接點圖新增。
+            等待真實 K 線載入以自動計算近期波段支撐／壓力，或於上方手動新增。
           </p>
         )}
 

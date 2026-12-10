@@ -58,6 +58,9 @@ interface ChartPanelProps {
   activePaperPosition?: PaperPosition | null
   paperTrades?: PaperTradeRecord[]
   loading: boolean
+  dataError?: string | null
+  lastRealDataAt?: string | null
+  onRetryConnection?: () => void
   loadingMoreHistory: boolean
   hasMoreHistory: boolean
   canUndo: boolean
@@ -122,6 +125,9 @@ export const ChartPanel = forwardRef<ChartPanelHandle, ChartPanelProps>(function
     activePaperPosition = null,
     paperTrades = [],
     loading,
+    dataError = null,
+    lastRealDataAt = null,
+    onRetryConnection,
     loadingMoreHistory,
     hasMoreHistory,
     canUndo,
@@ -817,21 +823,25 @@ export const ChartPanel = forwardRef<ChartPanelHandle, ChartPanelProps>(function
       }))
     )
 
-    if (isPrepend && savedRange && addedCount > 0) {
-      mainChart.timeScale().setVisibleLogicalRange({
-        from: (savedRange.from + addedCount) as Logical,
-        to: (savedRange.to + addedCount) as Logical,
-      })
-    } else if (!isSameFeed) {
-      const total = candles.length
-      if (total > 20) {
+    try {
+      if (isPrepend && savedRange && addedCount > 0) {
         mainChart.timeScale().setVisibleLogicalRange({
-          from: Math.max(0, total - 110) as Logical,
-          to: (total + 6) as Logical,
+          from: (savedRange.from + addedCount) as Logical,
+          to: (savedRange.to + addedCount) as Logical,
         })
-      } else {
-        mainChart.timeScale().fitContent()
+      } else if (!isSameFeed) {
+        const total = candles.length
+        if (total > 20) {
+          mainChart.timeScale().setVisibleLogicalRange({
+            from: Math.max(0, total - 110) as Logical,
+            to: (total + 6) as Logical,
+          })
+        } else {
+          mainChart.timeScale().fitContent()
+        }
       }
+    } catch {
+      // Ignore transient range errors during rapid symbol switches
     }
 
     prevFeedKeyRef.current = feedKey
@@ -1282,6 +1292,30 @@ export const ChartPanel = forwardRef<ChartPanelHandle, ChartPanelProps>(function
               <p className="text-xs font-medium text-[#d1d4dc]">
                 正在同步 {symbol} ({timeframe}) 歷史 K 線與結構引擎...
               </p>
+            </div>
+          )}
+
+          {/* Real-Data Connection Error Overlay (No Fake/Simulated Fallback) */}
+          {!loading && dataError && (
+            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#131722]/90 backdrop-blur-[2px] px-6 text-center">
+              <div className="max-w-md rounded-lg bg-[#1e222d] border border-[#ef5350]/60 p-4 space-y-2 shadow-2xl">
+                <div className="text-sm font-bold text-[#ef5350]">
+                  ⚠️ 無法取得真實行情數據（已停用模擬假數據）
+                </div>
+                <p className="text-xs text-[#d1d4dc] leading-relaxed">{dataError}</p>
+                <p className="text-[11px] font-mono-num text-[#848e9c]">
+                  上次真實數據時間：{lastRealDataAt ?? '尚無真實數據紀錄'}
+                </p>
+                {onRetryConnection && (
+                  <button
+                    type="button"
+                    onClick={onRetryConnection}
+                    className="mt-1 px-3 py-1.5 rounded bg-[#2962ff] hover:bg-[#3b72ff] text-white text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    重試連線
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>

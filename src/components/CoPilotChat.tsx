@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import {
   Bot,
   Check,
+  Copy,
+  Download,
   KeyRound,
   Loader2,
   Send,
@@ -146,6 +148,46 @@ export function CoPilotChat({
     onConsumeAutoPrompt?.()
     void sendPromptRef.current(pendingAutoPrompt)
   }, [pendingAutoPrompt, onConsumeAutoPrompt])
+
+  const [copiedSummary, setCopiedSummary] = useState(false)
+
+  const buildCurrentSummary = () => {
+    if (!analysis) return `標的: ${symbol} (${timeframe}) 現價: ${formatPrice(currentPrice, currentPrice)} — 尚無完整指標快照`
+    return buildMarketSnapshotText({
+      symbol,
+      timeframe,
+      currentPrice,
+      priceChange24h,
+      analysis,
+      keyLevels,
+      capitalFlow,
+    })
+  }
+
+  const handleCopySummary = async () => {
+    const text = buildCurrentSummary()
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopiedSummary(true)
+      window.setTimeout(() => setCopiedSummary(false), 1800)
+    } catch {
+      // Fallback: download if clipboard blocked
+      handleDownloadSummary()
+    }
+  }
+
+  const handleDownloadSummary = () => {
+    const text = buildCurrentSummary()
+    const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `warroom_summary_${symbol.toLowerCase()}_${timeframe}.md`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  }
 
   const handleSaveConfig = (e: FormEvent) => {
     e.preventDefault()
@@ -391,6 +433,50 @@ export function CoPilotChat({
         </div>
       </div>
 
+      {/* External AI / 藸寶 No-Key Summary Export Bar */}
+      <div className="shrink-0 px-3 py-2 bg-[#181c27] border-b border-[#2a2e39] space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] font-semibold text-[#d1d4dc]">
+            免 Key 摘要匯出（給藸寶 / 外部 AI）
+          </span>
+          <a
+            href="./status.json"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[10px] font-mono-num text-[#38bdf8] hover:underline"
+          >
+            /status.json ↗
+          </a>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => void handleCopySummary()}
+            className="inline-flex items-center justify-center gap-1 px-2 py-1 rounded bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] text-[11px] font-medium text-[#d1d4dc] transition-colors cursor-pointer"
+          >
+            {copiedSummary ? (
+              <>
+                <Check className="w-3 h-3 text-[#26a69a]" />
+                已複製快照
+              </>
+            ) : (
+              <>
+                <Copy className="w-3 h-3 text-[#38bdf8]" />
+                複製盤面摘要
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadSummary}
+            className="inline-flex items-center justify-center gap-1 px-2 py-1 rounded bg-[#131722] hover:bg-[#2a2e39] border border-[#2a2e39] text-[11px] font-medium text-[#d1d4dc] transition-colors cursor-pointer"
+          >
+            <Download className="w-3 h-3 text-[#26a69a]" />
+            匯出摘要 MD
+          </button>
+        </div>
+      </div>
+
       {/* Expandable Gemini API Key & Model Settings */}
       {showSettings && (
         <form
@@ -399,7 +485,7 @@ export function CoPilotChat({
         >
           <div className="flex items-center gap-1.5 text-xs font-medium text-[#d1d4dc]">
             <KeyRound className="w-3.5 h-3.5 text-[#f5c542]" />
-            Gemini API 設定（存於本機瀏覽器）
+            選填：網頁內建 Gemini 對話設定（存於本機）
           </div>
           <input
             type="password"
