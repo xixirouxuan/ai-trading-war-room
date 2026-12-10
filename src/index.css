@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --tv-bg: #131722;
+  --tv-panel: #1e222d;
+  --tv-panel-elevated: #252a38;
+  --tv-border: #2a2e39;
+  --tv-text: #d1d4dc;
+  --tv-text-muted: #848e9c;
+  --tv-bull: #26a69a;
+  --tv-bear: #ef5350;
+  --tv-accent: #2962ff;
+  --scrollbar-thumb: #4b5563;
+  --scrollbar-track: #131722;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #131722;
+  color: #d1d4dc;
+  overflow: hidden;
+  font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+  accent-color: #26a69a;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background-color: rgba(38, 166, 154, 0.35);
+  color: #ffffff;
+}
+
+/* Dark theme scrollbars with standard property + WebKit fallback */
+.warroom-scroll {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: auto;
+}
+
+@supports not (scrollbar-color: auto) {
+  .warroom-scroll {
+    scrollbar-width: auto;
+  }
+
+  .warroom-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .warroom-scroll::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 3px;
+  }
+
+  .warroom-scroll::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+/* Subtle thin horizontal scrollbar for compact toolbar rows */
+.toolbar-scroll::-webkit-scrollbar {
+  height: 4px;
+}
+
+.toolbar-scroll::-webkit-scrollbar-thumb {
+  background: #363c4e;
+  border-radius: 2px;
+}
+
+.toolbar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chat-textarea {
+  field-sizing: content;
+  min-height: 40px;
+  max-height: 110px;
+  resize: vertical;
+}
+
+@keyframes pulse-live {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(38, 166, 154, 0.7);
+  }
+  50% {
+    opacity: 0.65;
+    box-shadow: 0 0 0 6px rgba(38, 166, 154, 0);
+  }
+}
+
+.live-dot {
+  animation: pulse-live 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
