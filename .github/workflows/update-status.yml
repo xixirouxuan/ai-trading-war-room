@@ -14,12 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -32,8 +32,9 @@ jobs:
         run: |
           cp public/status.json /tmp/status.json
           cp public/key-levels.json /tmp/key-levels.json
+          git checkout -- public/status.json
           git fetch origin gh-pages
-          git checkout gh-pages
+          git checkout -B gh-pages origin/gh-pages
           cp /tmp/status.json status.json
           cp /tmp/key-levels.json key-levels.json
           git config user.name "github-actions[bot]"
