@@ -1,7 +1,7 @@
 {
   "schemaVersion": "2.0",
-  "generatedAt": "2026-12-18T10:06:36.452Z",
-  "generatedAtUTC8": "2026/12/18 18:06:36",
+  "generatedAt": "2026-12-18T10:48:54.278Z",
+  "generatedAtUTC8": "2026/12/18 18:48:54",
   "note": "機器可讀即時監控出口（僅真實數據，雙源失敗時標記 status=error 不混充模擬數據）",
   "paperTradingDefaults": {
     "initialBalanceUsdt": 10000,
@@ -18,20 +18,20 @@
       "timeframe": "4h",
       "status": "ok",
       "dataSource": "binance",
-      "lastRealDataAtUTC8": "2026/12/18 18:06:36",
-      "price": 44245.75,
-      "change24hPct": -1.92,
+      "lastRealDataAtUTC8": "2026/12/18 18:48:54",
+      "price": 44613.18,
+      "change24hPct": -1.73,
       "high24h": 46493.32,
       "low24h": 44206.3,
       "macroTrend": "bearish",
       "macroDetail": "日線空頭排列 (Price < 1D EMA20 < EMA50)",
       "indicators": {
-        "ema20": 45105.2,
-        "ema50": 46255.25,
-        "ema200": 55307.96,
-        "rsi14": 41.7,
+        "ema20": 45140.19,
+        "ema50": 46269.66,
+        "ema200": 55311.61,
+        "rsi14": 44,
         "atr14": 1072.47,
-        "bbPercentB": 33.6,
+        "bbPercentB": 45.4,
         "fib618": 53142.31
       },
       "resonanceScore": 35,
@@ -51,7 +51,7 @@
           "triggered": true,
           "scoreDelta": -10,
           "maxDelta": 10,
-          "detail": "跌破 EMA20 (45105.20) 空頭排列"
+          "detail": "跌破 EMA20 (45140.19) 空頭排列"
         },
         {
           "id": "fvg",
@@ -67,7 +67,7 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 10,
-          "detail": "量能溫和 (0.41x)"
+          "detail": "量能溫和 (0.51x)"
         },
         {
           "id": "rsi",
@@ -75,7 +75,7 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 10,
-          "detail": "RSI 41.7 位於中性區"
+          "detail": "RSI 44.0 位於中性區"
         },
         {
           "id": "keylevel",
@@ -83,7 +83,7 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 15,
-          "detail": "距 自動支撐 S1 (近波段低) (43675.00) 1.31%"
+          "detail": "距 自動支撐 S1 (近波段低) (43675.00) 2.15%"
         },
         {
           "id": "structure",
@@ -99,7 +99,7 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 10,
-          "detail": "通道內 (%B=34%)"
+          "detail": "通道內 (%B=45%)"
         },
         {
           "id": "capital_flow",
@@ -113,11 +113,11 @@
       "tacticalPlan": {
         "action": "反彈減倉 / 順勢偏空",
         "bias": "bearish",
-        "entryZone": "44245.75 ~ 44674.74",
-        "entryMid": 44460.24,
+        "entryZone": "44613.18 ~ 45042.17",
+        "entryMid": 44827.67,
         "stopLoss": 46865.27,
         "target": 42507,
-        "riskRewardRatio": 0.81
+        "riskRewardRatio": 1.14
       },
       "keyLevels": [
         {
@@ -145,31 +145,31 @@
           "isAuto": true
         }
       ],
-      "summaryText": "[BTCUSDT 4h] 現價 44245.75 | 共振 35/100 (偏空警戒) | 來源: binance | 建議: 反彈減倉 / 順勢偏空 | 進場: 44245.75 ~ 44674.74 | 止損: 46865.27 | 目標: 42507 | R:R=0.81:1"
+      "summaryText": "[BTCUSDT 4h] 現價 44613.18 | 共振 35/100 (偏空警戒) | 來源: binance | 建議: 反彈減倉 / 順勢偏空 | 進場: 44613.18 ~ 45042.17 | 止損: 46865.27 | 目標: 42507 | R:R=1.14:1"
     },
     "ETHUSDT": {
       "symbol": "ETHUSDT",
       "timeframe": "4h",
       "status": "ok",
       "dataSource": "binance",
-      "lastRealDataAtUTC8": "2026/12/18 18:06:36",
-      "price": 1422.82,
-      "change24hPct": 0.85,
+      "lastRealDataAtUTC8": "2026/12/18 18:48:54",
+      "price": 1439.58,
+      "change24hPct": 1.39,
       "high24h": 1508.54,
-      "low24h": 1410.66,
+      "low24h": 1415.08,
       "macroTrend": "bearish",
       "macroDetail": "日線空頭排列 (Price < 1D EMA20 < EMA50)",
       "indicators": {
-        "ema20": 1420.31,
-        "ema50": 1435.02,
-        "ema200": 1624.84,
-        "rsi14": 50.2,
-        "atr14": 36.71,
-        "bbPercentB": 63.1,
+        "ema20": 1421.9,
+        "ema50": 1435.67,
+        "ema200": 1625.01,
+        "rsi14": 53.1,
+        "atr14": 37.38,
+        "bbPercentB": 72.9,
         "fib618": 1524.56
       },
-      "resonanceScore": 75,
-      "biasLabel": "強力看多",
+      "resonanceScore": 45,
+      "biasLabel": "震盪觀望",
       "factors": [
         {
           "id": "macro",
@@ -190,10 +190,10 @@
         {
           "id": "fvg",
           "name": "FVG 缺口回踩",
-          "triggered": true,
-          "scoreDelta": 15,
+          "triggered": false,
+          "scoreDelta": 0,
           "maxDelta": 15,
-          "detail": "回踩看漲 FVG (1410.47~1433.03)"
+          "detail": "未觸及未回補 FVG"
         },
         {
           "id": "volume",
@@ -201,7 +201,7 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 10,
-          "detail": "量能溫和 (0.37x)"
+          "detail": "量能溫和 (0.51x)"
         },
         {
           "id": "rsi",
@@ -209,15 +209,15 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 10,
-          "detail": "RSI 50.2 位於中性區"
+          "detail": "RSI 53.1 位於中性區"
         },
         {
           "id": "keylevel",
           "name": "0.618 / 關鍵位共振",
-          "triggered": true,
-          "scoreDelta": 15,
+          "triggered": false,
+          "scoreDelta": 0,
           "maxDelta": 15,
-          "detail": "距 自動支撐 S1 (近波段低) (1411.77) 0.78%"
+          "detail": "距 自動支撐 S1 (近波段低) (1411.77) 1.97%"
         },
         {
           "id": "structure",
@@ -233,7 +233,7 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 10,
-          "detail": "通道內 (%B=63%)"
+          "detail": "通道內 (%B=73%)"
         },
         {
           "id": "capital_flow",
@@ -245,13 +245,13 @@
         }
       ],
       "tacticalPlan": {
-        "action": "順勢做多 / 回踩分批建倉",
-        "bias": "bullish",
-        "entryZone": "1408.13 ~ 1422.82",
-        "entryMid": 1415.48,
+        "action": "結構混沌 / 空倉觀望",
+        "bias": "neutral",
+        "entryZone": "箱體觀察 1304.55 ~ 1508.54",
+        "entryMid": 1439.58,
         "stopLoss": 1294.11,
-        "target": 1541.74,
-        "riskRewardRatio": 1.04
+        "target": 1508.54,
+        "riskRewardRatio": 0.47
       },
       "keyLevels": [
         {
@@ -279,27 +279,27 @@
           "isAuto": true
         }
       ],
-      "summaryText": "[ETHUSDT 4h] 現價 1422.82 | 共振 75/100 (強力看多) | 來源: binance | 建議: 順勢做多 / 回踩分批建倉 | 進場: 1408.13 ~ 1422.82 | 止損: 1294.11 | 目標: 1541.74 | R:R=1.04:1"
+      "summaryText": "[ETHUSDT 4h] 現價 1439.58 | 共振 45/100 (震盪觀望) | 來源: binance | 建議: 結構混沌 / 空倉觀望 | 進場: 箱體觀察 1304.55 ~ 1508.54 | 止損: 1294.11 | 目標: 1508.54 | R:R=0.47:1"
     },
     "SUIUSDT": {
       "symbol": "SUIUSDT",
       "timeframe": "4h",
       "status": "ok",
       "dataSource": "binance",
-      "lastRealDataAtUTC8": "2026/12/18 18:06:36",
-      "price": 0.5584,
-      "change24hPct": 0.94,
+      "lastRealDataAtUTC8": "2026/12/18 18:48:54",
+      "price": 0.561,
+      "change24hPct": 0.11,
       "high24h": 0.5827,
-      "low24h": 0.5523,
+      "low24h": 0.5556,
       "macroTrend": "bearish",
       "macroDetail": "日線空頭排列 (Price < 1D EMA20 < EMA50)",
       "indicators": {
-        "ema20": 0.5544,
-        "ema50": 0.5644,
+        "ema20": 0.5546,
+        "ema50": 0.5645,
         "ema200": 0.6436,
-        "rsi14": 51.4,
+        "rsi14": 52.8,
         "atr14": 0.014,
-        "bbPercentB": 70.9,
+        "bbPercentB": 74.4,
         "fib618": 0.612
       },
       "resonanceScore": 45,
@@ -335,7 +335,7 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 10,
-          "detail": "量能溫和 (0.19x)"
+          "detail": "量能溫和 (0.32x)"
         },
         {
           "id": "rsi",
@@ -343,7 +343,7 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 10,
-          "detail": "RSI 51.4 位於中性區"
+          "detail": "RSI 52.8 位於中性區"
         },
         {
           "id": "keylevel",
@@ -351,7 +351,7 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 15,
-          "detail": "距 自動壓力 R1 (近波段高) (0.5918) 5.64%"
+          "detail": "距 自動壓力 R1 (近波段高) (0.5918) 5.20%"
         },
         {
           "id": "structure",
@@ -367,7 +367,7 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 10,
-          "detail": "通道內 (%B=71%)"
+          "detail": "通道內 (%B=74%)"
         },
         {
           "id": "capital_flow",
@@ -382,10 +382,10 @@
         "action": "結構混沌 / 空倉觀望",
         "bias": "neutral",
         "entryZone": "箱體觀察 0.5129 ~ 0.5827",
-        "entryMid": 0.5584,
+        "entryMid": 0.561,
         "stopLoss": 0.5088,
         "target": 0.5827,
-        "riskRewardRatio": 0.49
+        "riskRewardRatio": 0.42
       },
       "keyLevels": [
         {
@@ -413,30 +413,30 @@
           "isAuto": true
         }
       ],
-      "summaryText": "[SUIUSDT 4h] 現價 0.5584 | 共振 45/100 (震盪觀望) | 來源: binance | 建議: 結構混沌 / 空倉觀望 | 進場: 箱體觀察 0.5129 ~ 0.5827 | 止損: 0.5088 | 目標: 0.5827 | R:R=0.49:1"
+      "summaryText": "[SUIUSDT 4h] 現價 0.5610 | 共振 45/100 (震盪觀望) | 來源: binance | 建議: 結構混沌 / 空倉觀望 | 進場: 箱體觀察 0.5129 ~ 0.5827 | 止損: 0.5088 | 目標: 0.5827 | R:R=0.42:1"
     },
     "SOLUSDT": {
       "symbol": "SOLUSDT",
       "timeframe": "4h",
       "status": "ok",
       "dataSource": "binance",
-      "lastRealDataAtUTC8": "2026/12/18 18:06:36",
-      "price": 54.93,
-      "change24hPct": -2.69,
+      "lastRealDataAtUTC8": "2026/12/18 18:48:54",
+      "price": 55.32,
+      "change24hPct": -2.59,
       "high24h": 58.65,
-      "low24h": 54.9,
+      "low24h": 54.89,
       "macroTrend": "bearish",
       "macroDetail": "日線空頭排列 (Price < 1D EMA20 < EMA50)",
       "indicators": {
-        "ema20": 55.948,
-        "ema50": 57.198,
-        "ema200": 66.231,
-        "rsi14": 42.7,
-        "atr14": 1.325,
-        "bbPercentB": 33.7,
+        "ema20": 55.985,
+        "ema50": 57.214,
+        "ema200": 66.235,
+        "rsi14": 44.7,
+        "atr14": 1.326,
+        "bbPercentB": 42.9,
         "fib618": 65.522
       },
-      "resonanceScore": 58,
+      "resonanceScore": 50,
       "biasLabel": "震盪觀望",
       "factors": [
         {
@@ -453,7 +453,7 @@
           "triggered": true,
           "scoreDelta": -10,
           "maxDelta": 10,
-          "detail": "跌破 EMA20 (55.948) 空頭排列"
+          "detail": "跌破 EMA20 (55.985) 空頭排列"
         },
         {
           "id": "fvg",
@@ -469,7 +469,7 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 10,
-          "detail": "量能溫和 (0.38x)"
+          "detail": "量能溫和 (0.47x)"
         },
         {
           "id": "rsi",
@@ -477,15 +477,15 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 10,
-          "detail": "RSI 42.7 位於中性區"
+          "detail": "RSI 44.7 位於中性區"
         },
         {
           "id": "keylevel",
           "name": "0.618 / 關鍵位共振",
-          "triggered": true,
-          "scoreDelta": 15,
+          "triggered": false,
+          "scoreDelta": 0,
           "maxDelta": 15,
-          "detail": "距 自動支撐 S1 (近波段低) (54.620) 0.57%"
+          "detail": "距 自動支撐 S1 (近波段低) (54.620) 1.28%"
         },
         {
           "id": "structure",
@@ -501,7 +501,7 @@
           "triggered": false,
           "scoreDelta": 0,
           "maxDelta": 10,
-          "detail": "通道內 (%B=34%)"
+          "detail": "通道內 (%B=43%)"
         },
         {
           "id": "capital_flow",
@@ -516,10 +516,10 @@
         "action": "結構混沌 / 空倉觀望",
         "bias": "neutral",
         "entryZone": "箱體觀察 52.970 ~ 58.650",
-        "entryMid": 54.93,
+        "entryMid": 55.32,
         "stopLoss": 52.546,
         "target": 58.65,
-        "riskRewardRatio": 1.56
+        "riskRewardRatio": 1.2
       },
       "keyLevels": [
         {
@@ -547,7 +547,7 @@
           "isAuto": true
         }
       ],
-      "summaryText": "[SOLUSDT 4h] 現價 54.930 | 共振 58/100 (震盪觀望) | 來源: binance | 建議: 結構混沌 / 空倉觀望 | 進場: 箱體觀察 52.970 ~ 58.650 | 止損: 52.546 | 目標: 58.65 | R:R=1.56:1"
+      "summaryText": "[SOLUSDT 4h] 現價 55.320 | 共振 50/100 (震盪觀望) | 來源: binance | 建議: 結構混沌 / 空倉觀望 | 進場: 箱體觀察 52.970 ~ 58.650 | 止損: 52.546 | 目標: 58.65 | R:R=1.2:1"
     }
   },
   "capitalFlow": {
@@ -555,27 +555,27 @@
       "symbol": "BTCUSDT",
       "status": "ok",
       "direction": "outflow",
-      "net15mUsd": -12538370,
-      "net1hUsd": -12538370,
-      "net4hUsd": -33861580,
-      "net24hUsd": 28881312,
-      "buyRatio1hPct": 24.6,
+      "net15mUsd": 1319986,
+      "net1hUsd": -8513942,
+      "net4hUsd": -29837152,
+      "net24hUsd": 32905740,
+      "buyRatio1hPct": 41.7,
       "source": "Binance 現貨 K 線 (data-api.binance.vision)",
       "methodology": "主動買盤淨額 = TakerBuyQuoteVol - TakerSellQuoteVol（15m 含未收盤滾動 K 線；共振驗證採 4H）",
-      "updatedAtUTC8": "2026/12/18 18:06:34"
+      "updatedAtUTC8": "2026/12/18 18:48:52"
     },
     "eth": {
       "symbol": "ETHUSDT",
       "status": "ok",
-      "direction": "neutral",
-      "net15mUsd": -402669,
-      "net1hUsd": -402669,
-      "net4hUsd": -3451166,
-      "net24hUsd": 11630564,
-      "buyRatio1hPct": 45.8,
+      "direction": "inflow",
+      "net15mUsd": 665662,
+      "net1hUsd": 1230400,
+      "net4hUsd": -1818098,
+      "net24hUsd": 13263632,
+      "buyRatio1hPct": 53.4,
       "source": "Binance 現貨 K 線 (data-api.binance.vision)",
       "methodology": "主動買盤淨額 = TakerBuyQuoteVol - TakerSellQuoteVol（15m 含未收盤滾動 K 線；共振驗證採 4H）",
-      "updatedAtUTC8": "2026/12/18 18:06:34"
+      "updatedAtUTC8": "2026/12/18 18:48:52"
     },
     "ibit": {
       "ticker": "IBIT",
@@ -590,7 +590,7 @@
       "isLargeAlert": true,
       "source": "Yahoo Finance 15m (query1.finance.yahoo.com)",
       "methodology": "美股 15m 盤中 Chaikin Money Flow 量價定向資金流估算（非官方 T+1 申贖淨流入）",
-      "updatedAtUTC8": "2026/12/18 18:06:34"
+      "updatedAtUTC8": "2026/12/18 18:48:52"
     },
     "etha": {
       "ticker": "ETHA",
@@ -605,17 +605,10 @@
       "isLargeAlert": true,
       "source": "Yahoo Finance 15m (query1.finance.yahoo.com)",
       "methodology": "美股 15m 盤中 Chaikin Money Flow 量價定向資金流估算（非官方 T+1 申贖淨流入）",
-      "updatedAtUTC8": "2026/12/18 18:06:34"
+      "updatedAtUTC8": "2026/12/18 18:48:52"
     }
   },
   "alerts": [
-    {
-      "type": "resonance",
-      "symbol": "ETHUSDT",
-      "score": 75,
-      "biasLabel": "強力看多",
-      "message": "[ETHUSDT 4h] 現價 1422.82 | 共振 75/100 (強力看多) | 來源: binance | 建議: 順勢做多 / 回踩分批建倉 | 進場: 1408.13 ~ 1422.82 | 止損: 1294.11 | 目標: 1541.74 | R:R=1.04:1"
-    },
     {
       "type": "etf_flow",
       "source": "IBIT",
